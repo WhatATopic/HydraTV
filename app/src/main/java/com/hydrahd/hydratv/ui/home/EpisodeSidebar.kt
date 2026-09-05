@@ -1,0 +1,137 @@
+package com.hydrahd.hydratv.ui.home
+
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.hydrahd.hydratv.model.Episode
+import com.hydrahd.hydratv.model.Show
+import com.hydrahd.hydratv.ui.components.EpisodeCard
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun EpisodeSidebar(
+    show: Show,
+    episodes: List<Episode>,
+    onEpisodeClick: (Episode) -> Unit,
+    modifier: Modifier = Modifier,
+    selectedEpisode: Episode?,
+    selectedEpisodeFocusRequester: FocusRequester,
+) {
+
+    val firstEpisodeFocusRequester = remember {
+        FocusRequester()
+    }
+
+    LaunchedEffect(selectedEpisode) {
+        if (selectedEpisode != null) {
+            selectedEpisodeFocusRequester.requestFocus()
+        } else {
+            firstEpisodeFocusRequester.requestFocus()
+        }
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(500.dp)
+            .focusGroup(),
+        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.95f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp)
+        ) {
+            Text(
+                text = show.title,
+                fontSize = 32.sp,
+                style = TextStyle(
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.8f),
+                        offset = Offset(3f, 3f),
+                        blurRadius = 6f
+                    )
+                )
+            )
+
+            Spacer(
+                modifier = Modifier.height(20.dp)
+            )
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                episodes
+                    .groupBy { it.season }
+                    .forEach { (season, seasonEpisodes) ->
+
+                        item {
+                            Text(
+                                text = "Season $season",
+                                modifier = Modifier.padding(
+                                    top = 12.dp,
+                                    bottom = 4.dp
+                                ),
+                                fontSize = 25.sp
+                            )
+                        }
+
+                        items(
+                            items = seasonEpisodes,
+                            key = { episode ->
+                                "${episode.season}-${episode.episode}"
+                            }
+                        ) { episode ->
+
+                            EpisodeCard(
+                                episode = episode,
+                                onClick = {
+                                    onEpisodeClick(episode)
+                                },
+                                modifier = when (episode) {
+                                    selectedEpisode -> {
+                                        Modifier.focusRequester(
+                                            selectedEpisodeFocusRequester
+                                        )
+                                    }
+                                    episodes.first() -> {
+                                        Modifier.focusRequester(
+                                            firstEpisodeFocusRequester
+                                        )
+                                    }
+                                    else -> {
+                                        Modifier
+                                    }
+                                }
+                            )
+                        }
+                    }
+            }
+        }
+    }
+}
