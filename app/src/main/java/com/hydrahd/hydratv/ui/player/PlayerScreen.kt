@@ -1,7 +1,6 @@
 package com.hydrahd.hydratv.ui.player
 
 import android.view.WindowManager
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -22,20 +20,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.C
-import androidx.media3.common.Player
-import androidx.media3.common.Tracks
-import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Button
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -49,12 +40,10 @@ import com.hydrahd.hydratv.model.Media
 @Composable
 fun PlayerScreen(
     media: Media,
-    episodes: List<Episode>,
+    nextEpisode: Episode?,
     onNextEpisode: () -> Unit,
-    onPreviousEpisode: () -> Unit,
-    hasNextEpisode: Boolean,
-    hasPreviousEpisode: Boolean,
-    playerViewModel: PlayerViewModel = viewModel()
+    playerViewModel: PlayerViewModel,
+    onWatchHistoryUpdated: () -> Unit,
 ) {
 
     val context = LocalContext.current
@@ -77,22 +66,13 @@ fun PlayerScreen(
         mutableStateOf(false)
     }
 
-    var savedProgress by remember {
-        mutableStateOf<Media?>(null)
-    }
-
     var resumePromptHandled by remember {
         mutableStateOf(false)
     }
 
-    LaunchedEffect(media.mediaUrl) {
-        savedProgress = playerViewModel.watchProgressStore.getProgress(media)
-    }
-
     val hasResumableProgress =
-        savedProgress != null &&
-                savedProgress!!.progressPercent >= 5.0 &&
-                savedProgress!!.progressPercent < 95.0
+        media.positionMs > 0L &&
+                media.progressPercent < 99.0
 
     val shouldShowResumePrompt =
         hasResumableProgress && !resumePromptHandled && hydraPlayer.isReady
@@ -105,8 +85,13 @@ fun PlayerScreen(
         }
     }
 
-    DisposableEffect(onNextEpisode) {
-        hydraPlayer.onEpisodeEnded = onNextEpisode
+    DisposableEffect(hydraPlayer, onNextEpisode) {
+        hydraPlayer.onEpisodeEnded = {
+            playerViewModel.handleEpisodeEnded {
+                onWatchHistoryUpdated()
+                onNextEpisode()
+            }
+        }
 
         onDispose {
             hydraPlayer.onEpisodeEnded = null
@@ -128,7 +113,8 @@ fun PlayerScreen(
                             mediaSourceFound = true
                             hydraPlayer.play(
                                 source = source,
-                                media = media
+                                media = media,
+                                nextEpisode = nextEpisode
                             )
                         }
                     ).apply {
@@ -169,7 +155,7 @@ fun PlayerScreen(
 
                         Text(
                             text = "from ${
-                                formatTime(savedProgress!!.positionMs)
+                                formatTime(media.positionMs)
                             }?",
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center,
@@ -189,7 +175,7 @@ fun PlayerScreen(
                                     resumePromptHandled = true
 
                                     hydraPlayer.exoPlayer.seekTo(
-                                        savedProgress!!.positionMs
+                                        media.positionMs
                                     )
 
                                     hydraPlayer.exoPlayer.play()
@@ -243,7 +229,9 @@ fun PlayerScreen(
         )
         DisposableEffect(Unit) {
             onDispose {
-                hydraPlayer.stop()
+                playerViewModel.stopPlayback {
+                    onWatchHistoryUpdated()
+                }
             }
         }
     }

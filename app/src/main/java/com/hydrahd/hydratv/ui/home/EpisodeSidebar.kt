@@ -21,12 +21,16 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.hydrahd.hydratv.model.Episode
 import com.hydrahd.hydratv.model.Show
@@ -47,7 +51,15 @@ fun EpisodeSidebar(
         FocusRequester()
     }
 
-    LaunchedEffect(selectedEpisode) {
+    val episodesBySeason = remember(episodes) {
+        episodes.groupBy { it.season }
+    }
+
+    LaunchedEffect(episodes) {
+        if (episodes.isEmpty()) {
+            return@LaunchedEffect
+        }
+
         if (selectedEpisode != null) {
             selectedEpisodeFocusRequester.requestFocus()
         } else {
@@ -59,7 +71,11 @@ fun EpisodeSidebar(
         modifier = modifier
             .fillMaxHeight()
             .width(500.dp)
-            .focusGroup(),
+            .focusGroup()
+            .onPreviewKeyEvent { event ->
+                event.type == KeyEventType.KeyDown &&
+                        event.key == Key.DirectionLeft
+            },
         color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.95f)
     ) {
         Column(
@@ -86,8 +102,7 @@ fun EpisodeSidebar(
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                episodes
-                    .groupBy { it.season }
+                episodesBySeason
                     .forEach { (season, seasonEpisodes) ->
 
                         item {

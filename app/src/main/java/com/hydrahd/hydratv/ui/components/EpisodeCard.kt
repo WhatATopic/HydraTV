@@ -77,9 +77,17 @@ fun EpisodeCard(
 
             Text(
                 text = episode.episodeName,
+                modifier = Modifier.weight(1f),
                 maxLines = 1,
                 fontSize = 20.sp
             )
+
+            if (episode.watched) {
+                Text(
+                    text = "✓",
+                    fontSize = 24.sp
+                )
+            }
         }
     }
 }

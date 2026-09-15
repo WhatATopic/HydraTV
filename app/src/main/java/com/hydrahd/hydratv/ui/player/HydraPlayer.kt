@@ -1,7 +1,6 @@
 package com.hydrahd.hydratv.ui.player
 
 import android.content.Context
-import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,20 +14,12 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.session.MediaSession
-import com.hydrahd.hydratv.data.WatchProgressStore
 import com.hydrahd.hydratv.model.Episode
 import com.hydrahd.hydratv.model.Media
-import com.hydrahd.hydratv.model.Movie
 import com.hydrahd.hydratv.resolver.MediaSource
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 
 class HydraPlayer(
-    context: Context,
-    private val watchProgressStore: WatchProgressStore
+    context: Context
 ) {
 
     private val player = ExoPlayer.Builder(context)
@@ -40,16 +31,16 @@ class HydraPlayer(
     val exoPlayer: ExoPlayer
         get() = player
 
-    private var currentMedia: Media? = null
+    var currentMedia: Media? = null
+        private set
+
+    var nextEpisode: Episode? = null
+        private set
 
     var isReady by mutableStateOf(false)
         private set
 
     var onEpisodeEnded: (() -> Unit)? = null
-
-    private val scope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO
-    )
 
     init {
         player.addListener(
@@ -101,9 +92,11 @@ class HydraPlayer(
     @OptIn(UnstableApi::class)
     fun play(
         source: MediaSource,
-        media: Media
+        media: Media,
+        nextEpisode: Episode? = null
     ) {
         currentMedia = media
+        this.nextEpisode = nextEpisode
 
         when (source.mimeType) {
 
@@ -134,53 +127,15 @@ class HydraPlayer(
     }
 
     fun release() {
-        scope.cancel()
         mediaSession.release()
         player.release()
     }
 
-    private fun saveProgress() {
-        val media = currentMedia ?: return
-
-        val position = player.currentPosition
-        val duration = player.duration
-
-        if (position <= 0 || duration <= 0) {
-            return
-        }
-
-        scope.launch {
-            val progressPercent = position.toDouble() / duration
-
-            if (progressPercent !in 0.05..<0.95) {
-                watchProgressStore.removeProgress(media)
-            } else {
-                val updatedMedia = when (media) {
-                    is Movie -> media.copy(
-                        positionMs = position,
-                        durationMs = duration,
-                        lastWatched = System.currentTimeMillis()
-                    )
-
-                    is Episode -> media.copy(
-                        positionMs = position,
-                        durationMs = duration,
-                        lastWatched = System.currentTimeMillis()
-                    )
-
-                    else -> return@launch
-                }
-
-                watchProgressStore.saveProgress(updatedMedia)
-            }
-        }
-    }
-
     fun stop() {
-        saveProgress()
         player.stop()
         player.clearMediaItems()
         currentMedia = null
+        nextEpisode = null
         isReady = false
     }
 }

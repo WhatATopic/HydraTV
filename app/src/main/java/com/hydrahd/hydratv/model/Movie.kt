@@ -11,5 +11,6 @@ data class Movie(
     override val rating: Double?,
     override val positionMs: Long = 0L,
     override val durationMs: Long = 0L,
-    override val lastWatched: Long = 0L
+    override val lastWatched: Long = 0L,
+    override val watched: Boolean = false
 ) : Media()

@@ -7,7 +7,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.hydrahd.hydratv.api.HydraHdApi
-import com.hydrahd.hydratv.model.Episode
 import com.hydrahd.hydratv.model.Media
 import com.hydrahd.hydratv.resolver.DefaultMediaResolver
 import com.hydrahd.hydratv.resolver.MediaRequestObserver

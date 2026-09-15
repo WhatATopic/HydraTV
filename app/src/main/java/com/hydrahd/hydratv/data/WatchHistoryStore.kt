@@ -8,11 +8,11 @@ import com.hydrahd.hydratv.model.Media
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 
-private val Context.watchProgressDataStore by preferencesDataStore(
+private val Context.watchHistoryDataStore by preferencesDataStore(
     name = "watch_progress"
 )
 
-class WatchProgressStore(
+class WatchHistoryStore(
     private val context: Context
 ) {
 
@@ -21,7 +21,7 @@ class WatchProgressStore(
     }
 
     suspend fun getAllProgress(): List<Media> {
-        val preferences = context.watchProgressDataStore.data.first()
+        val preferences = context.watchHistoryDataStore.data.first()
 
         return preferences.asMap()
             .filterKeys { key ->
@@ -45,14 +45,14 @@ class WatchProgressStore(
         stringPreferencesKey("progress_${mediaUrl.hashCode()}")
 
     suspend fun saveProgress(media: Media) {
-        context.watchProgressDataStore.edit { preferences ->
+        context.watchHistoryDataStore.edit { preferences ->
             preferences[keyFor(media.mediaUrl)] =
                 json.encodeToString(media)
         }
     }
 
     suspend fun getProgress(media: Media): Media? {
-        val preferences = context.watchProgressDataStore.data.first()
+        val preferences = context.watchHistoryDataStore.data.first()
 
         return preferences[keyFor(media.mediaUrl)]?.let { value ->
             json.decodeFromString<Media>(value)
@@ -60,7 +60,7 @@ class WatchProgressStore(
     }
 
     suspend fun removeProgress(media: Media) {
-        context.watchProgressDataStore.edit { preferences ->
+        context.watchHistoryDataStore.edit { preferences ->
             preferences.remove(keyFor(media.mediaUrl))
         }
     }

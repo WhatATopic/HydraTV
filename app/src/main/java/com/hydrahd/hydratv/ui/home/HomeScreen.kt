@@ -2,7 +2,6 @@ package com.hydrahd.hydratv.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +38,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,9 +103,13 @@ fun HomeScreen(
     val episodeSidebarOpen =
         selectedShow != null && episodes.isNotEmpty()
 
-    if (episodeSidebarOpen) {
-        BackHandler {
+    BackHandler(
+        enabled = episodeSidebarOpen || (viewModel.hasSearched && !searchMode)
+    ) {
+        if (episodeSidebarOpen) {
             viewModel.closeEpisodeSidebar()
+        } else {
+            viewModel.clearSearch()
         }
     }
 
@@ -139,53 +143,61 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
         ) {
-
-            if (searchMode) {
-
-                BackHandler {
-                    searchMode = false
-                }
-
-                TextField(
-                    value = searchQuery,
-                    onValueChange = {
-                        searchQuery = it
-                    },
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopStart
+            ) {
+                Row(
                     modifier = Modifier
-                        .fillMaxWidth(0.33f)
-                        .focusRequester(searchFocusRequester),
-                    placeholder = {
-                        Text("Search for a show or movie")
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        imeAction = ImeAction.Search
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            if (searchQuery.isNotBlank()) {
-                                viewModel.search(searchQuery)
-                                searchMode = false
-                            }
-                        }
-                    )
-                )
-
-            } else {
-
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.TopStart
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            top = 12.dp
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = 16.dp,
-                                top = 12.dp
+                    if (searchMode) {
+                        BackHandler {
+                            searchMode = false
+                        }
+
+                        TextField(
+                            value = searchQuery,
+                            onValueChange = {
+                                searchQuery = it
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth(0.45f)
+                                .padding(
+                                    start = 16.dp,
+                                    top = 12.dp
+                                )
+                                .focusRequester(searchFocusRequester),
+                            textStyle = TextStyle(
+                                fontSize = 20.sp
                             ),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
+                            placeholder = {
+                                Text(
+                                    text = "Search for a show or movie",
+                                    fontSize = 20.sp
+                                )
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                imeAction = ImeAction.Search
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    if (searchQuery.isNotBlank()) {
+                                        viewModel.search(searchQuery)
+                                        searchMode = false
+                                    }
+                                }
+                            )
+                        )
+                    }
+                    else
+                    {
                         if (viewModel.hasSearched)
                         {
                             Button(
@@ -263,11 +275,6 @@ fun HomeScreen(
                 if (searchMode) {
                     withFrameNanos { }
                     searchFocusRequester.requestFocus()
-                }
-            }
-            if (viewModel.hasSearched && !searchMode) {
-                BackHandler {
-                    viewModel.clearSearch()
                 }
             }
 

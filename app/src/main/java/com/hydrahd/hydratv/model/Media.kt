@@ -12,6 +12,7 @@ sealed class Media {
     abstract val positionMs: Long
     abstract val durationMs: Long
     abstract val lastWatched: Long
+    abstract val watched: Boolean
 
     val mediaUrl: String
         get() = when (this) {

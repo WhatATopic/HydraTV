@@ -6,10 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hydrahd.hydratv.api.HydraHdApi
-import com.hydrahd.hydratv.data.WatchProgressStore
+import com.hydrahd.hydratv.data.WatchHistoryStore
 import com.hydrahd.hydratv.model.Episode
 import com.hydrahd.hydratv.model.HomeMediaRow
 import com.hydrahd.hydratv.model.Media
@@ -25,7 +24,7 @@ class HomeViewModel(
 
     private val api = HydraHdApi()
 
-    private val watchProgressStore = WatchProgressStore(application)
+    private val watchHistoryStore = WatchHistoryStore(application)
 
     var homeRows by mutableStateOf<List<HomeMediaRow>>(emptyList())
         private set
@@ -51,6 +50,8 @@ class HomeViewModel(
     var hasSearched by mutableStateOf(false)
         private set
 
+    private var watchHistory: Map<String, Media> = emptyMap()
+
     init {
         loadHomePage()
     }
@@ -62,25 +63,15 @@ class HomeViewModel(
                     api.getHomePage()
                 }
 
-                val progress = withContext(Dispatchers.IO) {
-                    watchProgressStore.getAllProgress()
-                        .sortedByDescending { it.lastWatched }
+                watchHistory = withContext(Dispatchers.IO) {
+                    watchHistoryStore
+                        .getAllProgress()
+                        .associateBy { it.mediaUrl }
                 }
 
-                homeRows = if (progress.isNotEmpty()) {
-                    listOf(
-                        HomeMediaRow(
-                            title = "Continue Watching",
-                            media = progress
-                                .groupBy { it.url }
-                                .map { (_, media) ->
-                                    media.maxBy { it.lastWatched }
-                                }
-                        )
-                    ) + rows
-                } else {
-                    rows
-                }
+                homeRows = getContinueWatchingRow()?.let {
+                    listOf(it) + rows
+                } ?: rows
 
             } catch (e: Exception) {
                 Log.e(
@@ -93,54 +84,56 @@ class HomeViewModel(
     }
 
     fun selectMedia(item: Media) {
-        selectedMedia = item
         playbackUrl = null
         selectedEpisode = null
         episodes = emptyList()
 
-        when (item) {
+        val mediaWithHistory = applyWatchHistory(item)
+        selectedMedia = mediaWithHistory
+
+        when (mediaWithHistory) {
             is Show -> {
-                loadEpisodes(item)
+                loadEpisodes(mediaWithHistory)
             }
 
             is Movie -> {
-                playbackUrl = api.getMediaUrl(item)
+                playbackUrl = api.getMediaUrl(mediaWithHistory)
             }
 
             is Episode -> {
-                loadEpisodes(item)
-                selectEpisode(item)
-            }
-        }
-    }
-
-    private fun loadEpisodes(show: Show) {
-        viewModelScope.launch {
-            try {
-                val newEpisodes = withContext(Dispatchers.IO) {
-                    api.getEpisodes(show)
+                loadEpisodes(mediaWithHistory) {
+                    selectEpisode(mediaWithHistory)
                 }
-
-                episodes = newEpisodes
-            } catch (e: Exception) {
             }
         }
     }
 
-    private fun loadEpisodes(episode: Episode) {
+    private fun loadEpisodes(
+        media: Media,
+        onLoaded: () -> Unit = {}
+    ) {
         viewModelScope.launch {
             try {
-                val show = Show(
-                    title = episode.title,
-                    posterUrl = episode.posterUrl,
-                    url = episode.url,
-                    year = episode.year,
-                    rating = episode.rating
-                )
+                val show = when (media) {
+                    is Show -> media
+                    is Episode -> Show(
+                        title = media.title,
+                        posterUrl = media.posterUrl,
+                        url = media.url,
+                        year = media.year,
+                        rating = media.rating
+                    )
+                    else -> return@launch
+                }
 
                 episodes = withContext(Dispatchers.IO) {
                     api.getEpisodes(show)
+                }.map { episode ->
+                    applyWatchHistory(episode) as Episode
                 }
+
+                onLoaded()
+
             } catch (e: Exception) {
                 Log.e(
                     "HYDRA_TEST",
@@ -174,35 +167,87 @@ class HomeViewModel(
         }
     }
 
-    fun hasNextEpisode(): Boolean {
-        val current = selectedEpisode ?: return false
-
-        val index = episodes.indexOfFirst {
-            it.season == current.season &&
-                    it.episode == current.episode
+    private fun applyWatchHistory(media: Media): Media {
+        if (media is Show) {
+            return media
         }
 
-        return index >= 0 && index < episodes.lastIndex
+        val saved = watchHistory[media.mediaUrl] ?: return media
+
+        return when (media) {
+            is Movie -> media.copy(
+                positionMs = saved.positionMs,
+                durationMs = saved.durationMs,
+                lastWatched = saved.lastWatched,
+                watched = saved.watched
+            )
+
+            is Episode -> media.copy(
+                positionMs = saved.positionMs,
+                durationMs = saved.durationMs,
+                lastWatched = saved.lastWatched,
+                watched = saved.watched
+            )
+        }
     }
 
-    fun hasPreviousEpisode(): Boolean {
-        val current = selectedEpisode ?: return false
+    fun refreshWatchHistory() {
+        viewModelScope.launch {
+            watchHistory = withContext(Dispatchers.IO) {
+                watchHistoryStore
+                    .getAllProgress()
+                    .associateBy { it.mediaUrl }
+            }
 
-        val index = episodes.indexOfFirst {
-            it.season == current.season &&
-                    it.episode == current.episode
+            episodes = episodes.map { episode ->
+                applyWatchHistory(episode) as Episode
+            }
+
+            val continueWatching = getContinueWatchingRow()
+
+            homeRows = homeRows
+                .filter { it.title != "Continue Watching" }
+                .let { rows ->
+                    if (continueWatching != null) {
+                        listOf(continueWatching) + rows
+                    } else {
+                        rows
+                    }
+                }
+        }
+    }
+
+    private fun getContinueWatchingRow(): HomeMediaRow? {
+        val progress = watchHistory.values
+            .filter { !it.watched }
+            .sortedByDescending { it.lastWatched }
+
+        if (progress.isEmpty()) {
+            return null
         }
 
-        return index > 0
+        return HomeMediaRow(
+            title = "Continue Watching",
+            media = progress
+                .groupBy { it.url }
+                .map { (_, media) ->
+                    media.maxBy { it.lastWatched }
+                }
+        )
+    }
+
+    fun getNextEpisode(): Episode? {
+        val index = currentEpisodeIndex()
+
+        if (index == -1 || index >= episodes.lastIndex) {
+            return null
+        }
+
+        return episodes[index + 1]
     }
 
     fun playNextEpisode(): Boolean {
-        val current = selectedEpisode ?: return false
-
-        val index = episodes.indexOfFirst {
-            it.season == current.season &&
-                    it.episode == current.episode
-        }
+        val index = currentEpisodeIndex()
 
         if (index == -1 || index >= episodes.lastIndex) {
             return false
@@ -212,20 +257,13 @@ class HomeViewModel(
         return true
     }
 
-    fun playPreviousEpisode(): Boolean {
-        val current = selectedEpisode ?: return false
+    private fun currentEpisodeIndex(): Int {
+        val current = selectedEpisode ?: return -1
 
-        val index = episodes.indexOfFirst {
+        return episodes.indexOfFirst {
             it.season == current.season &&
                     it.episode == current.episode
         }
-
-        if (index <= 0) {
-            return false
-        }
-
-        selectEpisode(episodes[index - 1])
-        return true
     }
 
     fun selectEpisode(episode: Episode) {
