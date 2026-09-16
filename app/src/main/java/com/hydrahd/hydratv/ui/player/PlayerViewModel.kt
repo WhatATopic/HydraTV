@@ -3,19 +3,15 @@ package com.hydrahd.hydratv.ui.player
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.hydrahd.hydratv.data.WatchHistoryStore
-import com.hydrahd.hydratv.model.Episode
+import com.hydrahd.hydratv.data.HydraRepository
 import com.hydrahd.hydratv.model.Media
-import com.hydrahd.hydratv.model.Movie
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class PlayerViewModel(
     application: Application
 ) : AndroidViewModel(application) {
 
-    private val watchHistoryStore = WatchHistoryStore(application)
+    private val repository = HydraRepository(application)
 
     val player = HydraPlayer(application)
 
@@ -24,70 +20,15 @@ class PlayerViewModel(
         super.onCleared()
     }
 
-    private suspend fun saveProgress(
-        media: Media,
-        position: Long,
-        duration: Long,
-        nextEpisode: Episode?
-    ): Media? {
-        if (position < 0 || duration <= 0) {
-            return null
-        }
-
-        val progressPercent = position.toDouble() / duration
-
-        val updatedMedia = when (media) {
-            is Movie -> media.copy(
-                positionMs = position,
-                durationMs = duration,
-                lastWatched = System.currentTimeMillis(),
-                watched = progressPercent >= 0.95
-            )
-
-            is Episode -> media.copy(
-                positionMs = position,
-                durationMs = duration,
-                lastWatched = System.currentTimeMillis(),
-                watched = progressPercent >= 0.95
-            )
-
-            else -> return null
-        }
-
-        watchHistoryStore.saveProgress(updatedMedia)
-
-        if (media is Episode && progressPercent >= 0.95) {
-            nextEpisode?.let {
-                watchHistoryStore.saveProgress(
-                    it.copy(
-                        positionMs = 0L,
-                        durationMs = 0L,
-                        lastWatched = System.currentTimeMillis(),
-                        watched = false
-                    )
-                )
-            }
-        }
-
-        return updatedMedia
-    }
-
-
     private suspend fun saveCurrentPlayback() {
         val media = player.currentMedia ?: return
 
-        val position = player.exoPlayer.currentPosition
-        val duration = player.exoPlayer.duration
-        val nextEpisode = player.nextEpisode
-
-        withContext(Dispatchers.IO) {
-            saveProgress(
-                media = media,
-                position = position,
-                duration = duration,
-                nextEpisode = nextEpisode
-            )
-        }
+        repository.savePlaybackProgress(
+            media = media,
+            position = player.exoPlayer.currentPosition,
+            duration = player.exoPlayer.duration,
+            nextEpisode = player.nextEpisode
+        )
     }
 
     fun stopPlayback(onComplete: () -> Unit = {}) {
@@ -103,5 +44,14 @@ class PlayerViewModel(
             saveCurrentPlayback()
             onComplete()
         }
+    }
+
+    fun hasResumableProgress(media: Media): Boolean {
+        return media.positionMs > 0L &&
+                media.progressPercent < 99.0
+    }
+
+    fun getMediaUrl(media: Media): String {
+        return repository.getMediaUrl(media)
     }
 }

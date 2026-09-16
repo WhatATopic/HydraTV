@@ -15,68 +15,74 @@ class HydraHdApi {
     private val client = OkHttpClient()
     private val parser = HydraHdParser()
 
-    fun search(query: String): List<Media> {
-        val url =
-            "https://hydrahd.ws/index.php?menu=search&query=${query.replace(" ", "+")}"
+    suspend fun search(query: String): List<Media> =
+        withContext(Dispatchers.IO) {
 
-        val request = Request.Builder()
-            .url(url)
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:154.0) Gecko/20100101 Firefox/154.0"
-            )
-            .build()
+            val url =
+                "https://hydrahd.ws/index.php?menu=search&query=${query.replace(" ", "+")}"
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw Exception("HTTP ${response.code}")
+            val request = Request.Builder()
+                .url(url)
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:154.0) Gecko/20100101 Firefox/154.0"
+                )
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw Exception("HTTP ${response.code}")
+                }
+
+                val html = response.body.string()
+
+                parser.parseMediaCards(html)
             }
-
-            val html = response.body.string()
-
-            return parser.parseMediaCards(html)
         }
-    }
 
-    suspend fun getHomePage(): List<HomeMediaRow> = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(baseUrl)
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:154.0) Gecko/20100101 Firefox/154.0"
-            )
-            .build()
+    suspend fun getHomePage(): List<HomeMediaRow> =
+        withContext(Dispatchers.IO) {
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw Exception("HTTP ${response.code}")
+            val request = Request.Builder()
+                .url(baseUrl)
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv=154.0) Gecko/20100101 Firefox/154.0"
+                )
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw Exception("HTTP ${response.code}")
+                }
+
+                val html = response.body.string()
+
+                parser.parseHomePage(html)
             }
-
-            val html = response.body.string()
-
-            parser.parseHomePage(html)
         }
-    }
 
-    suspend fun getShowPage(show: Show): String = withContext(Dispatchers.IO) {
-        val url = absoluteUrl(show.url)
+    suspend fun getShowPage(show: Show): String =
+        withContext(Dispatchers.IO) {
 
-        val request = Request.Builder()
-            .url(url)
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv=154) Gecko/20100101 Firefox/154.0"
-            )
-            .build()
+            val url = absoluteUrl(show.url)
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw Exception("HTTP ${response.code}")
+            val request = Request.Builder()
+                .url(url)
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv=154) Gecko/20100101 Firefox/154.0"
+                )
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw Exception("HTTP ${response.code}")
+                }
+
+                response.body.string()
             }
-
-            response.body.string()
         }
-    }
 
     suspend fun getEpisodes(show: Show): List<Episode> {
         val html = getShowPage(show)

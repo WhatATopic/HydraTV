@@ -7,8 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.hydrahd.hydratv.api.HydraHdApi
-import com.hydrahd.hydratv.data.WatchHistoryStore
+import com.hydrahd.hydratv.data.HydraRepository
 import com.hydrahd.hydratv.model.Episode
 import com.hydrahd.hydratv.model.HomeMediaRow
 import com.hydrahd.hydratv.model.Media
@@ -22,9 +21,7 @@ class HomeViewModel(
     application: Application
 ) : AndroidViewModel(application) {
 
-    private val api = HydraHdApi()
-
-    private val watchHistoryStore = WatchHistoryStore(application)
+    private val repository = HydraRepository(application)
 
     var homeRows by mutableStateOf<List<HomeMediaRow>>(emptyList())
         private set
@@ -44,13 +41,10 @@ class HomeViewModel(
     var selectedEpisode by mutableStateOf<Episode?>(null)
         private set
 
-    var playbackUrl by mutableStateOf<String?>(null)
-        private set
+    var isPlaying by mutableStateOf(false)
 
     var hasSearched by mutableStateOf(false)
         private set
-
-    private var watchHistory: Map<String, Media> = emptyMap()
 
     init {
         loadHomePage()
@@ -59,20 +53,9 @@ class HomeViewModel(
     fun loadHomePage() {
         viewModelScope.launch {
             try {
-                val rows = withContext(Dispatchers.IO) {
-                    api.getHomePage()
+                homeRows = withContext(Dispatchers.IO) {
+                    repository.getHomeRows()
                 }
-
-                watchHistory = withContext(Dispatchers.IO) {
-                    watchHistoryStore
-                        .getAllProgress()
-                        .associateBy { it.mediaUrl }
-                }
-
-                homeRows = getContinueWatchingRow()?.let {
-                    listOf(it) + rows
-                } ?: rows
-
             } catch (e: Exception) {
                 Log.e(
                     "HYDRA_TEST",
@@ -84,29 +67,44 @@ class HomeViewModel(
     }
 
     fun selectMedia(item: Media) {
-        playbackUrl = null
+        isPlaying = false
         selectedEpisode = null
         episodes = emptyList()
 
-        val mediaWithHistory = applyWatchHistory(item)
-        selectedMedia = mediaWithHistory
-
-        when (mediaWithHistory) {
-            is Show -> {
-                loadEpisodes(mediaWithHistory)
-            }
-
-            is Movie -> {
-                playbackUrl = api.getMediaUrl(mediaWithHistory)
-            }
-
-            is Episode -> {
-                loadEpisodes(mediaWithHistory) {
-                    selectEpisode(mediaWithHistory)
+        viewModelScope.launch {
+            try {
+                val mediaWithHistory = withContext(Dispatchers.IO) {
+                    repository.getMediaWithHistory(item)
                 }
+
+                selectedMedia = mediaWithHistory
+
+                when (mediaWithHistory) {
+                    is Show -> {
+                        loadEpisodes(mediaWithHistory)
+                    }
+
+                    is Movie -> {
+                        isPlaying = true
+                    }
+
+                    is Episode -> {
+                        loadEpisodes(mediaWithHistory) {
+                            selectEpisode(mediaWithHistory)
+                        }
+                    }
+                }
+
+            } catch (e: Exception) {
+                Log.e(
+                    "HYDRA_TEST",
+                    "MEDIA SELECTION FAILED: ${e.message}",
+                    e
+                )
             }
         }
     }
+
 
     private fun loadEpisodes(
         media: Media,
@@ -114,22 +112,8 @@ class HomeViewModel(
     ) {
         viewModelScope.launch {
             try {
-                val show = when (media) {
-                    is Show -> media
-                    is Episode -> Show(
-                        title = media.title,
-                        posterUrl = media.posterUrl,
-                        url = media.url,
-                        year = media.year,
-                        rating = media.rating
-                    )
-                    else -> return@launch
-                }
-
                 episodes = withContext(Dispatchers.IO) {
-                    api.getEpisodes(show)
-                }.map { episode ->
-                    applyWatchHistory(episode) as Episode
+                    repository.getEpisodes(media)
                 }
 
                 onLoaded()
@@ -150,91 +134,44 @@ class HomeViewModel(
 
         viewModelScope.launch {
             try {
-                val results = withContext(Dispatchers.IO) {
-                    api.search(query)
+                media = withContext(Dispatchers.IO) {
+                    repository.search(query)
                 }
 
-                media = results
             } catch (e: Exception) {
                 Log.e(
                     "HYDRA_TEST",
                     "SEARCH FAILED: ${e.message}",
                     e
                 )
+
             } finally {
                 loading = false
             }
         }
     }
 
-    private fun applyWatchHistory(media: Media): Media {
-        if (media is Show) {
-            return media
-        }
-
-        val saved = watchHistory[media.mediaUrl] ?: return media
-
-        return when (media) {
-            is Movie -> media.copy(
-                positionMs = saved.positionMs,
-                durationMs = saved.durationMs,
-                lastWatched = saved.lastWatched,
-                watched = saved.watched
-            )
-
-            is Episode -> media.copy(
-                positionMs = saved.positionMs,
-                durationMs = saved.durationMs,
-                lastWatched = saved.lastWatched,
-                watched = saved.watched
-            )
-        }
-    }
-
     fun refreshWatchHistory() {
         viewModelScope.launch {
-            watchHistory = withContext(Dispatchers.IO) {
-                watchHistoryStore
-                    .getAllProgress()
-                    .associateBy { it.mediaUrl }
-            }
-
-            episodes = episodes.map { episode ->
-                applyWatchHistory(episode) as Episode
-            }
-
-            val continueWatching = getContinueWatchingRow()
-
-            homeRows = homeRows
-                .filter { it.title != "Continue Watching" }
-                .let { rows ->
-                    if (continueWatching != null) {
-                        listOf(continueWatching) + rows
-                    } else {
-                        rows
+            try {
+                val (updatedEpisodes, updatedHomeRows) =
+                    withContext(Dispatchers.IO) {
+                        repository.refreshWatchHistory(episodes)
                     }
-                }
+
+                episodes = updatedEpisodes
+                homeRows = updatedHomeRows
+
+            } catch (e: Exception) {
+                Log.e(
+                    "HYDRA_TEST",
+                    "WATCH HISTORY REFRESH FAILED: ${e.message}",
+                    e
+                )
+            }
         }
     }
 
-    private fun getContinueWatchingRow(): HomeMediaRow? {
-        val progress = watchHistory.values
-            .filter { !it.watched }
-            .sortedByDescending { it.lastWatched }
-
-        if (progress.isEmpty()) {
-            return null
-        }
-
-        return HomeMediaRow(
-            title = "Continue Watching",
-            media = progress
-                .groupBy { it.url }
-                .map { (_, media) ->
-                    media.maxBy { it.lastWatched }
-                }
-        )
-    }
 
     fun getNextEpisode(): Episode? {
         val index = currentEpisodeIndex()
@@ -268,17 +205,13 @@ class HomeViewModel(
 
     fun selectEpisode(episode: Episode) {
         selectedEpisode = episode
-        playbackUrl = api.getMediaUrl(episode)
-    }
-
-    fun clearEpisode() {
-        playbackUrl = null
+        isPlaying = true
     }
 
     fun closeEpisodeSidebar() {
         episodes = emptyList()
         selectedEpisode = null
-        playbackUrl = null
+        isPlaying = false
     }
 
     fun clearSearch() {

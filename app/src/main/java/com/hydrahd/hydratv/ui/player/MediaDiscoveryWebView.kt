@@ -19,7 +19,6 @@ class MediaDiscoveryWebView(
     onMediaSourceFound: (MediaSource) -> Unit
 ) : WebView(context) {
 
-    private val api = HydraHdApi()
 
     private val mediaResolver =
         DefaultMediaResolver()
@@ -93,8 +92,8 @@ class MediaDiscoveryWebView(
         }
     }
 
-    fun loadMedia(media: Media) {
-        loadUrl(api.getMediaUrl(media))
+    fun loadMedia(url: String) {
+        loadUrl(url)
     }
 
     fun shutdown() {

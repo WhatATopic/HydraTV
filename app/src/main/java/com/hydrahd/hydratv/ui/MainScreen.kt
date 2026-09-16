@@ -13,10 +13,10 @@ fun MainScreen(
     viewModel: HomeViewModel = viewModel(),
     playerViewModel: PlayerViewModel = viewModel()
 ) {
-    if (viewModel.playbackUrl != null) {
+    if (viewModel.isPlaying) {
 
         BackHandler {
-            viewModel.clearEpisode()
+            viewModel.isPlaying = false
         }
 
         val playingMedia =

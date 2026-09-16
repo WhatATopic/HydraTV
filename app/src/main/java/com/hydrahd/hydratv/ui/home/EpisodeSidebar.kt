@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +48,8 @@ fun EpisodeSidebar(
     selectedEpisodeFocusRequester: FocusRequester,
 ) {
 
+    val listState = rememberLazyListState()
+
     val firstEpisodeFocusRequester = remember {
         FocusRequester()
     }
@@ -55,14 +58,35 @@ fun EpisodeSidebar(
         episodes.groupBy { it.season }
     }
 
-    LaunchedEffect(episodes) {
+    LaunchedEffect(Unit) {
         if (episodes.isEmpty()) {
             return@LaunchedEffect
         }
 
         if (selectedEpisode != null) {
-            selectedEpisodeFocusRequester.requestFocus()
+            var itemIndex = 0
+
+            for ((_, seasonEpisodes) in episodesBySeason) {
+                itemIndex++
+
+                val episodeIndex = seasonEpisodes.indexOfFirst {
+                    it.season == selectedEpisode.season &&
+                            it.episode == selectedEpisode.episode
+                }
+
+                if (episodeIndex != -1) {
+                    itemIndex += episodeIndex
+
+                    listState.scrollToItem(itemIndex)
+                    selectedEpisodeFocusRequester.requestFocus()
+
+                    return@LaunchedEffect
+                }
+
+                itemIndex += seasonEpisodes.size
+            }
         } else {
+            listState.scrollToItem(1)
             firstEpisodeFocusRequester.requestFocus()
         }
     }
@@ -100,6 +124,7 @@ fun EpisodeSidebar(
             )
 
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 episodesBySeason
@@ -134,11 +159,13 @@ fun EpisodeSidebar(
                                             selectedEpisodeFocusRequester
                                         )
                                     }
+
                                     episodes.first() -> {
                                         Modifier.focusRequester(
                                             firstEpisodeFocusRequester
                                         )
                                     }
+
                                     else -> {
                                         Modifier
                                     }
