@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.hydrahd.hydratv.data.HydraRepository
+import com.hydrahd.hydratv.HydraApplication
 import com.hydrahd.hydratv.model.Episode
 import com.hydrahd.hydratv.model.HomeMediaRow
 import com.hydrahd.hydratv.model.Media
@@ -21,7 +21,8 @@ class HomeViewModel(
     application: Application
 ) : AndroidViewModel(application) {
 
-    private val repository = HydraRepository(application)
+    private val repository =
+        (application as HydraApplication).repository
 
     var homeRows by mutableStateOf<List<HomeMediaRow>>(emptyList())
         private set
@@ -46,11 +47,21 @@ class HomeViewModel(
     var hasSearched by mutableStateOf(false)
         private set
 
+    var baseUrl by mutableStateOf("")
+        private set
+
+    var autoResume by mutableStateOf(false)
+        private set
+
+    var settingsLoading by mutableStateOf(false)
+        private set
+
     init {
         loadHomePage()
     }
 
     fun loadHomePage() {
+        loading = true
         viewModelScope.launch {
             try {
                 homeRows = withContext(Dispatchers.IO) {
@@ -62,6 +73,46 @@ class HomeViewModel(
                     "HOME PAGE FAILED: ${e.message}",
                     e
                 )
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun loadSettings() {
+        viewModelScope.launch {
+            settingsLoading = true
+
+            try {
+                baseUrl = repository.getBaseUrl()
+                autoResume = repository.getAutoResume()
+            } catch (e: Exception) {
+                Log.e("HYDRA_TEST", "SETTINGS LOAD FAILED", e)
+            } finally {
+                settingsLoading = false
+            }
+        }
+    }
+
+    fun saveBaseUrl(url: String) {
+        viewModelScope.launch {
+            try {
+                val newBaseUrl = url.trim().trimEnd('/')
+
+                if (newBaseUrl == repository.getBaseUrl()) {
+                    return@launch
+                }
+
+                repository.setBaseUrl(newBaseUrl)
+                baseUrl = repository.getBaseUrl()
+
+                hasSearched = false
+                media = emptyList()
+
+                loadHomePage()
+
+            } catch (e: Exception) {
+                Log.e("HYDRA_TEST", "SETTINGS SAVE FAILED", e)
             }
         }
     }
@@ -217,5 +268,38 @@ class HomeViewModel(
     fun clearSearch() {
         hasSearched = false
         media = emptyList()
+    }
+
+    fun saveAutoResume(enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                repository.setAutoResume(enabled)
+                autoResume = enabled
+            } catch (e: Exception) {
+                Log.e("HYDRA_TEST", "AUTO RESUME SAVE FAILED", e)
+            }
+        }
+    }
+    fun clearWatchHistory() {
+        viewModelScope.launch {
+            try {
+                repository.clearWatchHistory()
+
+                episodes = episodes.map { episode ->
+                    episode.copy(
+                        positionMs = 0L,
+                        durationMs = 0L,
+                        lastWatched = 0L,
+                        watched = false
+                    )
+                }
+
+                homeRows = withContext(Dispatchers.IO) {
+                    repository.getHomeRows()
+                }
+            } catch (e: Exception) {
+                Log.e("HYDRA_TEST", "CLEAR WATCH HISTORY FAILED", e)
+            }
+        }
     }
 }

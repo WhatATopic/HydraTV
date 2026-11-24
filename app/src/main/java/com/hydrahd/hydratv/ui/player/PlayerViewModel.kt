@@ -1,9 +1,12 @@
 package com.hydrahd.hydratv.ui.player
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.hydrahd.hydratv.data.HydraRepository
+import com.hydrahd.hydratv.HydraApplication
 import com.hydrahd.hydratv.model.Media
 import kotlinx.coroutines.launch
 
@@ -11,9 +14,29 @@ class PlayerViewModel(
     application: Application
 ) : AndroidViewModel(application) {
 
-    private val repository = HydraRepository(application)
+    private val repository =
+        (application as HydraApplication).repository
 
     val player = HydraPlayer(application)
+
+    var autoResume by mutableStateOf<Boolean?>(null)
+        private set
+
+    init {
+        viewModelScope.launch {
+            refreshAutoResume()
+        }
+    }
+
+    suspend fun refreshAutoResume() {
+        autoResume = null
+
+        autoResume = try {
+            repository.getAutoResume()
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     override fun onCleared() {
         player.release()

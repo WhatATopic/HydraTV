@@ -38,13 +38,18 @@ fun HomeHeader(
     onSearchQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     onEnterSearch: () -> Unit,
-    onClearSearch: () -> Unit
+    onClearSearch: () -> Unit,
+    onSettingsClick: () -> Unit
 ) {
     var searchButtonFocused by remember {
         mutableStateOf(false)
     }
 
     var homeButtonFocused by remember {
+        mutableStateOf(false)
+    }
+
+    var settingsButtonFocused by remember {
         mutableStateOf(false)
     }
 
@@ -142,6 +147,32 @@ fun HomeHeader(
             ) {
                 Text(
                     text = "Search",
+                    fontSize = 20.sp,
+                    color = Color.White
+                )
+            }
+            Button(
+                onClick = onSettingsClick,
+                modifier = Modifier
+                    .width(220.dp)
+                    .onFocusChanged {
+                        settingsButtonFocused = it.isFocused
+                    }
+                    .border(
+                        width = if (settingsButtonFocused) 3.dp else 0.dp,
+                        color = if (settingsButtonFocused) {
+                            Color.White
+                        } else {
+                            Color.Transparent
+                        },
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    .focusProperties {
+                        canFocus = !episodeSidebarOpen
+                    }
+            ) {
+                Text(
+                    text = "Settings",
                     fontSize = 20.sp,
                     color = Color.White
                 )

@@ -22,6 +22,10 @@ fun MediaDiscoveryView(
             }
         },
         onRelease = { webView ->
+            android.util.Log.d(
+                "MEDIA_DISCOVERY",
+                "WEBVIEW SHUTTING DOWN"
+            )
             webView.shutdown()
         }
     )

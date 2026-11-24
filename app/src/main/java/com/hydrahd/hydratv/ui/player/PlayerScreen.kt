@@ -13,6 +13,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -32,13 +35,44 @@ fun PlayerScreen(
 
     val context = LocalContext.current
 
-    DisposableEffect(Unit) {
-        val window = (context as android.app.Activity).window
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val window = (context as android.app.Activity).window
+
+    DisposableEffect(lifecycleOwner, window) {
+        var playbackStopped = false
+
+        fun stopPlayback() {
+            if (playbackStopped) return
+
+            playbackStopped = true
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+            playerViewModel.stopPlayback {
+                onWatchHistoryUpdated()
+            }
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+
+                Lifecycle.Event.ON_STOP -> {
+                    stopPlayback()
+                }
+
+                else -> Unit
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         onDispose {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            stopPlayback()
         }
     }
 
@@ -55,13 +89,30 @@ fun PlayerScreen(
     val hasResumableProgress =
         playerViewModel.hasResumableProgress(media)
 
+    val autoResume = playerViewModel.autoResume
+
     val shouldShowResumePrompt =
-        hasResumableProgress && !resumePromptHandled && hydraPlayer.isReady
+        hasResumableProgress &&
+                autoResume == false &&
+                !resumePromptHandled &&
+                hydraPlayer.isReady
+
+    LaunchedEffect(media) {
+        playerViewModel.refreshAutoResume()
+    }
 
     LaunchedEffect(hydraPlayer.isReady) {
         if (!hydraPlayer.isReady) return@LaunchedEffect
 
-        if (!hasResumableProgress) {
+        if (hasResumableProgress) {
+            if (autoResume == true) {
+                resumePromptHandled = true
+
+                hydraPlayer.exoPlayer.seekTo(media.positionMs)
+                hydraPlayer.exoPlayer.play()
+            }
+        } else {
+            resumePromptHandled = true
             hydraPlayer.exoPlayer.play()
         }
     }
@@ -88,7 +139,10 @@ fun PlayerScreen(
                 url = playerViewModel.getMediaUrl(media),
                 onMediaSourceFound = { source ->
                     mediaSourceFound = true
-
+                    android.util.Log.d(
+                        "MEDIA_DISCOVERY",
+                        "MEDIA SOURCE FOUND"
+                    )
                     hydraPlayer.play(
                         source = source,
                         media = media,
@@ -130,12 +184,5 @@ fun PlayerScreen(
                 }
             }
         )
-        DisposableEffect(Unit) {
-            onDispose {
-                playerViewModel.stopPlayback {
-                    onWatchHistoryUpdated()
-                }
-            }
-        }
     }
 }

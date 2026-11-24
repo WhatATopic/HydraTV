@@ -7,15 +7,46 @@ import com.hydrahd.hydratv.model.HomeMediaRow
 import com.hydrahd.hydratv.model.Media
 import com.hydrahd.hydratv.model.Movie
 import com.hydrahd.hydratv.model.Show
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class HydraRepository(
     context: Context
 ) {
-
-    private val api = HydraHdApi()
+    private val settingsStore = SettingsStore(context)
     private val watchHistoryStore = WatchHistoryStore(context)
+    private val initializationMutex = Mutex()
+
+    @Volatile
+    private var initialized = false
+
+    @Volatile
+    private var currentBaseUrl = SettingsStore.DEFAULT_BASE_URL
+
+    private val api = HydraHdApi(
+        baseUrlProvider = { currentBaseUrl }
+    )
+
+    suspend fun initialize() {
+        if (initialized) return
+
+        initializationMutex.withLock {
+            if (!initialized) {
+                currentBaseUrl = settingsStore.getBaseUrl()
+                initialized = true
+            }
+        }
+    }
+
+    fun getBaseUrl(): String = currentBaseUrl
+
+    suspend fun setBaseUrl(url: String) {
+        settingsStore.setBaseUrl(url)
+        currentBaseUrl = settingsStore.getBaseUrl()
+    }
 
     suspend fun getHomeRows(): List<HomeMediaRow> {
+        initialize()
         val rows = api.getHomePage()
         val watchHistory = getWatchHistory()
 
@@ -181,6 +212,18 @@ class HydraRepository(
 
     suspend fun saveProgress(media: Media) {
         watchHistoryStore.saveProgress(media)
+    }
+
+    suspend fun clearWatchHistory() {
+        watchHistoryStore.clearAllProgress()
+    }
+
+    suspend fun getAutoResume(): Boolean {
+        return settingsStore.getAutoResume()
+    }
+
+    suspend fun setAutoResume(enabled: Boolean) {
+        settingsStore.setAutoResume(enabled)
     }
 
     fun getMediaUrl(media: Media): String = api.getMediaUrl(media)

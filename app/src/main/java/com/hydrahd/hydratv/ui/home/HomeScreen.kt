@@ -68,6 +68,10 @@ fun HomeScreen(
     val episodeSidebarOpen =
         selectedShow != null && episodes.isNotEmpty()
 
+    var settingsOpen by remember {
+        mutableStateOf(false)
+    }
+
     BackHandler(
         enabled = episodeSidebarOpen ||
                 (viewModel.hasSearched && !searchMode)
@@ -153,6 +157,9 @@ fun HomeScreen(
                 },
                 onClearSearch = {
                     viewModel.clearSearch()
+                },
+                onSettingsClick = {
+                    settingsOpen = true
                 }
             )
 
@@ -172,6 +179,7 @@ fun HomeScreen(
                 HomeMediaRows(
                     rows = viewModel.homeRows,
                     listState = homeListState,
+                    loading = loading,
                     onMediaClick = { item ->
                         viewModel.selectMedia(item)
                     },
@@ -181,6 +189,30 @@ fun HomeScreen(
                     }
                 )
             }
+        }
+
+        if (settingsOpen) {
+            LaunchedEffect(Unit) {
+                viewModel.loadSettings()
+            }
+
+            SettingsDialog(
+                currentBaseUrl = viewModel.baseUrl,
+                autoResume = viewModel.autoResume,
+                onAutoResumeChange = { enabled ->
+                    viewModel.saveAutoResume(enabled)
+                },
+                onSave = { url ->
+                    viewModel.saveBaseUrl(url)
+                    settingsOpen = false
+                },
+                onClearWatchHistory = {
+                    viewModel.clearWatchHistory()
+                },
+                onDismiss = {
+                    settingsOpen = false
+                }
+            )
         }
 
         selectedShow?.let { show ->

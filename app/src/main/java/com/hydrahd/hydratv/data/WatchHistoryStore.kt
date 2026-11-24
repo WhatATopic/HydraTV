@@ -64,4 +64,16 @@ class WatchHistoryStore(
             preferences.remove(keyFor(media.mediaUrl))
         }
     }
+
+    suspend fun clearAllProgress() {
+        context.watchHistoryDataStore.edit { preferences ->
+            val progressKeys = preferences.asMap().keys.filter {
+                it.name.startsWith("progress_")
+            }
+
+            progressKeys.forEach { key ->
+                preferences.remove(key)
+            }
+        }
+    }
 }
