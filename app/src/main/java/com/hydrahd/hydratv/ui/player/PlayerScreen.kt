@@ -173,14 +173,24 @@ fun PlayerScreen(
 
         //Media player
         AndroidView(
-            modifier = Modifier
-                .fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
             factory = { context ->
-
                 PlayerView(context).apply {
-
                     player = hydraPlayer.exoPlayer
 
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+
+                    setControllerVisibilityListener(
+                        PlayerView.ControllerVisibilityListener { visibility ->
+                            if (visibility != android.view.View.VISIBLE) {
+                                post {
+                                    requestFocus()
+                                }
+                            }
+                        }
+                    )
+                    requestFocus()
                 }
             }
         )
